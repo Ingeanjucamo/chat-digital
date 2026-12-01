@@ -589,7 +589,14 @@ export default function DashboardComercial({ usuario }) {
         filas: calendarioRows,
       });
 
-      setAsesores(asesoresData);
+      // En el mes actual no mostrar asesores retirados/archivados.
+      // Sus ventas y metas históricas permanecen intactas y se siguen viendo
+      // al consultar el mes en que trabajaron.
+      const asesoresParaMostrar = esGestion && esMesActual(anio, mes)
+        ? asesoresData.filter((a) => a.activo !== false && a.eliminado !== true)
+        : asesoresData;
+
+      setAsesores(asesoresParaMostrar);
       setEmpresa(empresaData);
       setVentasCantadas(ventasData);
       setReportesCantadasDiarias(reportesCantadasData);
