@@ -1,0 +1,14 @@
+AMV CRM - Corrección de persistencia visual del chat privado
+
+Cambio aplicado:
+- El historial ya no reemplaza el arreglo completo de mensajes al terminar una consulta.
+- Se fusionan los mensajes recuperados de Supabase con los que ya llegaron por Realtime.
+- Se deduplican por id y se ordenan por created_at.
+
+Esto evita que una consulta de historial que termina tarde borre de la interfaz un mensaje que ya había llegado por Realtime.
+
+Diagnóstico Supabase:
+- DIAGNOSTICO_MENSAJES_PRIVADOS.sql usa los nombres reales de columnas confirmados: texto y created_at.
+- Todas las consultas del archivo son de solo lectura. No cambia políticas ni datos.
+
+No se modificaron permisos, roles, ventas ni otros módulos.

@@ -13,33 +13,6 @@ import DashboardComercial from "./components/DashboardComercial/DashboardComerci
 import VentasCantadas from "./components/VentasCantadas/VentasCantadas";
 
 
-// Une el historial consultado con los mensajes recibidos en tiempo real.
-// Evita que una consulta iniciada antes de un INSERT sobrescriba el mensaje nuevo.
-function fusionarMensajesChat(mensajesAnteriores = [], mensajesNuevos = []) {
-  const porId = new Map();
-
-  [...mensajesAnteriores, ...mensajesNuevos].forEach((mensaje) => {
-    if (!mensaje || mensaje.id == null) return;
-    const id = String(mensaje.id);
-    porId.set(id, {
-      ...(porId.get(id) || {}),
-      ...mensaje,
-    });
-  });
-
-  return Array.from(porId.values()).sort((a, b) => {
-    const fechaA = new Date(a.created_at || a.fecha || 0).getTime() || 0;
-    const fechaB = new Date(b.created_at || b.fecha || 0).getTime() || 0;
-    if (fechaA !== fechaB) return fechaA - fechaB;
-
-    const idA = Number(a.id);
-    const idB = Number(b.id);
-    if (Number.isFinite(idA) && Number.isFinite(idB)) return idA - idB;
-    return String(a.id).localeCompare(String(b.id));
-  });
-}
-
-
 function App() {
   const [usuario, setUsuario] = useState(null);
 
@@ -218,12 +191,30 @@ useEffect(() => {
         nombre: obtenerNombreUsuario(m.emisor_id),
       }));
 
+      // No reemplazar el estado completo: Realtime puede haber agregado
+      // mensajes mientras esta consulta del historial estaba en curso.
+      // Un reemplazo directo podía borrar visualmente el mensaje recién recibido.
       if (!cancelado) {
-        // No reemplazar ciegamente: puede haber llegado un INSERT de Realtime
-        // mientras la consulta del historial seguía en curso.
-        setMensajes((anteriores) =>
-          fusionarMensajesChat(anteriores, mensajesConNombre)
-        );
+        setMensajes((anteriores) => {
+          const combinados = new Map();
+
+          mensajesConNombre.forEach((mensaje) => {
+            combinados.set(String(mensaje.id), mensaje);
+          });
+
+          anteriores.forEach((mensaje) => {
+            combinados.set(String(mensaje.id), {
+              ...combinados.get(String(mensaje.id)),
+              ...mensaje,
+            });
+          });
+
+          return Array.from(combinados.values()).sort((a, b) => {
+            const fechaA = new Date(a.created_at || 0).getTime();
+            const fechaB = new Date(b.created_at || 0).getTime();
+            return fechaA - fechaB;
+          });
+        });
       }
     } catch (error) {
       console.error("Error cargando historial de mensajes:", error);
@@ -472,15 +463,26 @@ setMensajeRespondido(null);
        MOSTRAR MENSAJE
     ================================================= */
 
-setMensajes((anteriores) =>
-  fusionarMensajesChat(anteriores, [{
-    ...data,
-    nombre:
-      usuario.nombre ||
-      usuario.usuario ||
-      "Usuario",
-  }])
-);
+setMensajes((anteriores) => {
+  if (
+    anteriores.some(
+      (m) => Number(m.id) === Number(data.id)
+    )
+  ) {
+    return anteriores;
+  }
+
+  return [
+    ...anteriores,
+    {
+      ...data,
+      nombre:
+        usuario.nombre ||
+        usuario.usuario ||
+        "Usuario",
+    },
+  ];
+});
 
   } catch (error) {
     console.error(
@@ -748,9 +750,22 @@ if (
           // Si estoy dentro del chat con esa persona,
           // mostrar el mensaje directamente.
           if (chatAbierto) {
-            setMensajes((anteriores) =>
-              fusionarMensajesChat(anteriores, [mensajeConNombre])
-            );
+            setMensajes((anteriores) => {
+              if (
+                anteriores.some(
+                  (m) =>
+                    Number(m.id) ===
+                    Number(mensaje.id)
+                )
+              ) {
+                return anteriores;
+              }
+
+              return [
+                ...anteriores,
+                mensajeConNombre,
+              ];
+            });
 
             return;
           }
@@ -796,9 +811,22 @@ if (
           if (
             seccion === "informacion"
           ) {
-            setMensajes((anteriores) =>
-              fusionarMensajesChat(anteriores, [mensajeConNombre])
-            );
+            setMensajes((anteriores) => {
+              if (
+                anteriores.some(
+                  (m) =>
+                    Number(m.id) ===
+                    Number(mensaje.id)
+                )
+              ) {
+                return anteriores;
+              }
+
+              return [
+                ...anteriores,
+                mensajeConNombre,
+              ];
+            });
 
             return;
           }
