@@ -50,6 +50,19 @@ function App() {
   const [texto, setTexto] = useState("");
   const [mensajeRespondido, setMensajeRespondido] = useState(null);
 
+  // Contexto actualizado del chat para que los eventos Realtime no trabajen
+  // con una conversación anterior si el usuario cambia de contacto rápidamente.
+  const contextoChatRef = useRef({
+    seccion,
+    usuarioChatId: usuarioChat?.id ?? null,
+    miChat,
+  });
+  contextoChatRef.current = {
+    seccion,
+    usuarioChatId: usuarioChat?.id ?? null,
+    miChat,
+  };
+
   /* ARCHIVOS */
   const [archivoSeleccionado, setArchivoSeleccionado] = useState(null);
   const [subiendoArchivo, setSubiendoArchivo] = useState(false);
@@ -741,30 +754,42 @@ if (
             return;
           }
 
+          // Leer siempre la conversación que está abierta AHORA.
+          // El emisor puede tardar en resolverse y, mientras tanto, el usuario
+          // podría haber cambiado de contacto.
+          const contextoActual = contextoChatRef.current;
           const chatAbierto =
-            seccion === "privado" &&
-            usuarioChat &&
-            Number(usuarioChat.id) ===
-              Number(mensaje.emisor_id);
+            contextoActual.seccion === "privado" &&
+            !contextoActual.miChat &&
+            Number(contextoActual.usuarioChatId) ===
+              Number(mensaje.emisor_id) &&
+            Number(mensaje.receptor_id) === Number(usuario.id);
 
-          // Si estoy dentro del chat con esa persona,
-          // mostrar el mensaje directamente.
+          // Si estoy dentro del chat con esa persona, fusionar por ID.
+          // Así no se duplica el mensaje ni se pierde por una carga de historial
+          // que termine al mismo tiempo.
           if (chatAbierto) {
             setMensajes((anteriores) => {
-              if (
-                anteriores.some(
-                  (m) =>
-                    Number(m.id) ===
-                    Number(mensaje.id)
-                )
-              ) {
-                return anteriores;
+              const indiceExistente = anteriores.findIndex(
+                (m) => Number(m.id) === Number(mensaje.id)
+              );
+
+              let actualizados;
+              if (indiceExistente >= 0) {
+                actualizados = anteriores.map((m, indice) =>
+                  indice === indiceExistente
+                    ? { ...m, ...mensajeConNombre }
+                    : m
+                );
+              } else {
+                actualizados = [...anteriores, mensajeConNombre];
               }
 
-              return [
-                ...anteriores,
-                mensajeConNombre,
-              ];
+              return actualizados.sort((a, b) => {
+                const fechaA = new Date(a.created_at || 0).getTime();
+                const fechaB = new Date(b.created_at || 0).getTime();
+                return fechaA - fechaB;
+              });
             });
 
             return;
