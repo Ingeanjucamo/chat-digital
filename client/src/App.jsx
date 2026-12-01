@@ -50,19 +50,6 @@ function App() {
   const [texto, setTexto] = useState("");
   const [mensajeRespondido, setMensajeRespondido] = useState(null);
 
-  // Contexto actualizado del chat para que los eventos Realtime no trabajen
-  // con una conversación anterior si el usuario cambia de contacto rápidamente.
-  const contextoChatRef = useRef({
-    seccion,
-    usuarioChatId: usuarioChat?.id ?? null,
-    miChat,
-  });
-  contextoChatRef.current = {
-    seccion,
-    usuarioChatId: usuarioChat?.id ?? null,
-    miChat,
-  };
-
   /* ARCHIVOS */
   const [archivoSeleccionado, setArchivoSeleccionado] = useState(null);
   const [subiendoArchivo, setSubiendoArchivo] = useState(false);
@@ -169,73 +156,133 @@ function obtenerNombreUsuario(id) {
 }
 
 // Cargar el historial al abrir Información General o una conversación.
+// En chats privados se consultan por separado los mensajes enviados y recibidos.
+// Esto evita depender de un filtro .or(and(...),and(...)) que puede fallar
+// al construir la consulta REST y dejar la conversación visualmente vacía.
+const solicitudHistorialRef = useRef(0);
 useEffect(() => {
   if (!usuario || !["informacion", "privado"].includes(seccion)) return;
 
+  const solicitudActual = ++solicitudHistorialRef.current;
   let cancelado = false;
 
   async function cargarHistorial() {
     try {
-      let consulta = supabase.from("mensajes").select("*");
+      let data = [];
 
       if (seccion === "informacion") {
-        consulta = consulta.eq("grupo", "informacion");
+        const { data: filas, error } = await supabase
+          .from("mensajes")
+          .select("*")
+          .eq("grupo", "informacion")
+          .order("created_at", { ascending: true });
+        if (error) throw error;
+        data = filas || [];
       } else if (miChat) {
-        consulta = consulta
+        const { data: filas, error } = await supabase
+          .from("mensajes")
+          .select("*")
           .is("grupo", null)
           .eq("emisor_id", usuario.id)
-          .eq("receptor_id", usuario.id);
-      } else if (usuarioChat) {
+          .eq("receptor_id", usuario.id)
+          .order("created_at", { ascending: true });
+        if (error) throw error;
+        data = filas || [];
+      } else if (usuarioChat?.id != null) {
         const yo = Number(usuario.id);
         const otro = Number(usuarioChat.id);
-        consulta = consulta
-          .is("grupo", null)
-          .or(`and(emisor_id.eq.${yo},receptor_id.eq.${otro}),and(emisor_id.eq.${otro},receptor_id.eq.${yo})`);
+
+        if (!Number.isFinite(yo) || !Number.isFinite(otro)) {
+          throw new Error("No se pudo identificar a los participantes del chat.");
+        }
+
+        const [enviados, recibidos] = await Promise.all([
+          supabase
+            .from("mensajes")
+            .select("*")
+            .is("grupo", null)
+            .eq("emisor_id", yo)
+            .eq("receptor_id", otro)
+            .order("created_at", { ascending: true }),
+          supabase
+            .from("mensajes")
+            .select("*")
+            .is("grupo", null)
+            .eq("emisor_id", otro)
+            .eq("receptor_id", yo)
+            .order("created_at", { ascending: true }),
+        ]);
+
+        if (enviados.error) throw enviados.error;
+        if (recibidos.error) throw recibidos.error;
+
+        const unicos = new Map();
+        [...(enviados.data || []), ...(recibidos.data || [])].forEach((m) => {
+          unicos.set(String(m.id), m);
+        });
+        data = Array.from(unicos.values()).sort((a, b) =>
+          new Date(a.created_at || 0).getTime() -
+          new Date(b.created_at || 0).getTime()
+        );
       } else {
-        setMensajes([]);
+        if (!cancelado && solicitudActual === solicitudHistorialRef.current) {
+          setMensajes([]);
+        }
         return;
       }
-
-      const { data, error } = await consulta.order("created_at", { ascending: true });
-      if (error) throw error;
 
       const mensajesConNombre = (data || []).map((m) => ({
         ...m,
         nombre: obtenerNombreUsuario(m.emisor_id),
       }));
 
-      // No reemplazar el estado completo: Realtime puede haber agregado
-      // mensajes mientras esta consulta del historial estaba en curso.
-      // Un reemplazo directo podía borrar visualmente el mensaje recién recibido.
-      if (!cancelado) {
-        setMensajes((anteriores) => {
-          const combinados = new Map();
+      if (cancelado || solicitudActual !== solicitudHistorialRef.current) return;
 
-          mensajesConNombre.forEach((mensaje) => {
-            combinados.set(String(mensaje.id), mensaje);
-          });
+      setMensajes((anteriores) => {
+        // Solo conservar mensajes Realtime de la conversación que se está
+        // mostrando. Nunca mezclar mensajes de otro contacto en este historial.
+        let anterioresDeEstaVista = [];
+        if (seccion === "informacion") {
+          anterioresDeEstaVista = anteriores.filter((m) => m.grupo === "informacion");
+        } else if (miChat) {
+          anterioresDeEstaVista = anteriores.filter((m) =>
+            Number(m.emisor_id) === Number(usuario.id) &&
+            Number(m.receptor_id) === Number(usuario.id)
+          );
+        } else if (usuarioChat?.id != null) {
+          const yo = Number(usuario.id);
+          const otro = Number(usuarioChat.id);
+          anterioresDeEstaVista = anteriores.filter((m) =>
+            (Number(m.emisor_id) === yo && Number(m.receptor_id) === otro) ||
+            (Number(m.emisor_id) === otro && Number(m.receptor_id) === yo)
+          );
+        }
 
-          anteriores.forEach((mensaje) => {
-            combinados.set(String(mensaje.id), {
-              ...combinados.get(String(mensaje.id)),
-              ...mensaje,
-            });
-          });
-
-          return Array.from(combinados.values()).sort((a, b) => {
-            const fechaA = new Date(a.created_at || 0).getTime();
-            const fechaB = new Date(b.created_at || 0).getTime();
-            return fechaA - fechaB;
+        const combinados = new Map();
+        mensajesConNombre.forEach((mensaje) => {
+          combinados.set(String(mensaje.id), mensaje);
+        });
+        anterioresDeEstaVista.forEach((mensaje) => {
+          combinados.set(String(mensaje.id), {
+            ...combinados.get(String(mensaje.id)),
+            ...mensaje,
           });
         });
-      }
+
+        return Array.from(combinados.values()).sort((a, b) =>
+          new Date(a.created_at || 0).getTime() -
+          new Date(b.created_at || 0).getTime()
+        );
+      });
     } catch (error) {
       console.error("Error cargando historial de mensajes:", error);
     }
   }
 
   cargarHistorial();
-  return () => { cancelado = true; };
+  return () => {
+    cancelado = true;
+  };
 }, [usuario, seccion, usuarioChat, miChat, usuarios]);
 
  async function optimizarImagenParaChat(archivo) {
@@ -754,42 +801,30 @@ if (
             return;
           }
 
-          // Leer siempre la conversación que está abierta AHORA.
-          // El emisor puede tardar en resolverse y, mientras tanto, el usuario
-          // podría haber cambiado de contacto.
-          const contextoActual = contextoChatRef.current;
           const chatAbierto =
-            contextoActual.seccion === "privado" &&
-            !contextoActual.miChat &&
-            Number(contextoActual.usuarioChatId) ===
-              Number(mensaje.emisor_id) &&
-            Number(mensaje.receptor_id) === Number(usuario.id);
+            seccion === "privado" &&
+            usuarioChat &&
+            Number(usuarioChat.id) ===
+              Number(mensaje.emisor_id);
 
-          // Si estoy dentro del chat con esa persona, fusionar por ID.
-          // Así no se duplica el mensaje ni se pierde por una carga de historial
-          // que termine al mismo tiempo.
+          // Si estoy dentro del chat con esa persona,
+          // mostrar el mensaje directamente.
           if (chatAbierto) {
             setMensajes((anteriores) => {
-              const indiceExistente = anteriores.findIndex(
-                (m) => Number(m.id) === Number(mensaje.id)
-              );
-
-              let actualizados;
-              if (indiceExistente >= 0) {
-                actualizados = anteriores.map((m, indice) =>
-                  indice === indiceExistente
-                    ? { ...m, ...mensajeConNombre }
-                    : m
-                );
-              } else {
-                actualizados = [...anteriores, mensajeConNombre];
+              if (
+                anteriores.some(
+                  (m) =>
+                    Number(m.id) ===
+                    Number(mensaje.id)
+                )
+              ) {
+                return anteriores;
               }
 
-              return actualizados.sort((a, b) => {
-                const fechaA = new Date(a.created_at || 0).getTime();
-                const fechaB = new Date(b.created_at || 0).getTime();
-                return fechaA - fechaB;
-              });
+              return [
+                ...anteriores,
+                mensajeConNombre,
+              ];
             });
 
             return;
@@ -933,10 +968,21 @@ if (
   }
 
   async function abrirChatPrivado(contacto) {
+    const yaEstaAbierto =
+      seccion === "privado" &&
+      !miChat &&
+      Number(usuarioChat?.id) === Number(contacto?.id);
+
     setSeccion("privado");
     setMiChat(false);
     setUsuarioChat(contacto);
-    setMensajes([]);
+
+    // Si se vuelve a pulsar el contacto que ya está abierto, no vaciar el
+    // historial: el borrado anterior hacía desaparecer visualmente los mensajes
+    // hasta que terminara otra consulta, e incluso los ocultaba si esa consulta fallaba.
+    if (!yaEstaAbierto) {
+      setMensajes([]);
+    }
 
     // Abrir el chat marca los mensajes recibidos como leídos y limpia su badge.
     if (usuario && contacto?.id) {

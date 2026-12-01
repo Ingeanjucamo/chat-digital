@@ -1,28 +1,25 @@
-AMV CRM - Reparación de visualización del chat privado (v24)
+AMV CRM - Corrección adicional del historial de chat privado
 
-CAMBIOS REALIZADOS EN EL FRONTEND:
-1. Se conserva la fusión del historial con los mensajes que hayan llegado por Realtime.
-2. Los mensajes recibidos en el chat privado se fusionan por ID, evitando duplicados.
-3. Los mensajes se ordenan por created_at después de recibirlos.
-4. El evento Realtime consulta una referencia actualizada de la conversación abierta. Esto evita que una respuesta asíncrona que empezó en un chat anterior se inserte en el contacto equivocado cuando se cambia de conversación rápidamente.
-5. Se conserva el envío de mensajes, archivos, imágenes, respuestas, notificaciones y demás módulos.
+Qué se corrigió en el frontend:
+1. El historial privado ahora consulta por separado los mensajes enviados y recibidos entre los dos usuarios, filtrando grupo IS NULL. Se evita depender de una condición OR anidada para recuperar la conversación.
+2. Se evita mezclar mensajes de contactos diferentes al combinar el historial con eventos Realtime.
+3. Se identifica cada solicitud de historial para ignorar respuestas antiguas cuando se cambia rápidamente de conversación.
+4. Si se vuelve a pulsar el contacto que ya está abierto, no se vacía el historial visible. Esto corrige el comportamiento observado en el video, donde al volver a seleccionar a Laura Escobar la conversación quedaba en "Nueva conversación".
+5. Se conserva el envío de mensajes, archivos, imágenes, respuestas, notificaciones y los demás módulos.
 
-SEGURIDAD DE LOS DATOS:
-- No se ejecutó ningún SQL.
-- No se borraron ni modificaron registros de Supabase.
-- No se modificaron políticas RLS, tablas, columnas, roles ni Storage.
-- No se cambiaron credenciales ni variables del entorno del proyecto.
-- Se incluye App.jsx.backup_chat_realtime_v24 para poder comparar o revertir el cambio de frontend.
+Base de datos y seguridad:
+- No se ejecutó SQL ni se modificaron tablas, columnas, políticas RLS, roles o Storage.
+- No se borraron ni modificaron mensajes existentes.
+- La corrección es exclusivamente de frontend.
+- Se incluye App.jsx.backup_antes_fix_historial para comparar o revertir el archivo modificado.
 
-ARCHIVO DE DIAGNÓSTICO:
-DIAGNOSTICO_MENSAJES_PRIVADOS.sql contiene únicamente consultas SELECT de solo lectura. No es necesario ejecutarlo para instalar esta corrección.
+Instalación:
+1. Descomprimir el ZIP.
+2. Conservar el archivo .env de su instalación actual si tiene credenciales distintas.
+3. En la carpeta client ejecutar: npm install
+4. Ejecutar: npm run build
+5. Si compila correctamente, publicar el proyecto actualizado en Vercel.
 
-INSTALACIÓN:
-1. Descomprime el ZIP.
-2. Reemplaza tu carpeta client por la carpeta client de este paquete, conservando tu .env local si ya tienes uno configurado.
-3. En client ejecuta: npm install
-4. Ejecuta: npm run build
-5. Si el build termina correctamente, publica nuevamente en Vercel.
-
-IMPORTANTE:
-La corrección modifica el comportamiento visual del chat en el frontend. No requiere restablecer ni borrar la base de datos. La compilación no pudo verificarse en este entorno porque la instalación de dependencias agotó el tiempo disponible; por eso debes ejecutar npm run build antes de publicar.
+Verificación realizada aquí:
+- App.jsx pasó la transpilación/sintaxis JSX con TypeScript (0 diagnósticos).
+- No se pudo completar npm ci en este entorno por tiempo de espera y falta de paquetes en caché; por eso el build completo debe verificarse en el equipo del usuario.
