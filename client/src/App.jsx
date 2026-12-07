@@ -1110,11 +1110,11 @@ const contactos = useMemo(() => {
   }
   if (usuario.rol === "Supervisor") {
     // Supervisor: conversaciones únicamente con asesores.
-    lista = usuarios.filter((u) => u.rol === "Asesor" && u.id !== usuario.id && u.activo !== false);
+    lista = usuarios.filter((u) => u.rol === "Asesor" && u.id !== usuario.id && (u.activo !== false || Number(u.id) === 53));
   }
   if (usuario.rol === "Administrador") {
     // Administrador: conversaciones únicamente con asesores.
-    lista = usuarios.filter((u) => u.rol === "Asesor" && u.id !== usuario.id && u.activo !== false);
+    lista = usuarios.filter((u) => u.rol === "Asesor" && u.id !== usuario.id && (u.activo !== false || Number(u.id) === 53));
   }
   if (busqueda.trim() !== "") {
     const textoBusqueda = busqueda.toLowerCase().trim();

@@ -205,6 +205,8 @@ const initialForm = {
 
   habeas_data_2: null,
 
+  exclusion: null,
+
 };
 
 
@@ -260,6 +262,8 @@ function Ventas({ usuario }) {
     habeas_data: useRef(null),
 
     habeas_data_2: useRef(null),
+
+    exclusion: useRef(null),
 
   };
 
@@ -1190,6 +1194,7 @@ async function prepararCorreccion(venta) {
         await reemplazarSoporteSiSeSelecciono(ventaEditando.id, form.validacion_imagen, "VALIDACION");
         await reemplazarSoporteSiSeSelecciono(ventaEditando.id, form.habeas_data, "HABEAS_DATA");
         await reemplazarSoporteSiSeSelecciono(ventaEditando.id, form.habeas_data_2, "HABEAS_DATA_2");
+        await reemplazarSoporteSiSeSelecciono(ventaEditando.id, form.exclusion, "EXCLUSION");
 
         const { error: updateError } = await supabase
 
@@ -1463,6 +1468,7 @@ async function prepararCorreccion(venta) {
       await subirSoporte(data.id, form.habeas_data, "HABEAS_DATA");
 
       await subirSoporte(data.id, form.habeas_data_2, "HABEAS_DATA_2");
+      await subirSoporte(data.id, form.exclusion, "EXCLUSION");
 
 
 
@@ -1814,6 +1820,7 @@ async function prepararCorreccion(venta) {
       HABEAS_DATA: "HABEAS DATA",
 
       HABEAS_DATA_2: "HABEAS DATA 2",
+      EXCLUSION: "EXCLUSIÓN",
 
     };
 
@@ -2031,6 +2038,7 @@ async function prepararCorreccion(venta) {
           validacion_imagen: "VALIDACION",
           habeas_data: "HABEAS_DATA",
           habeas_data_2: "HABEAS_DATA_2",
+          exclusion: "EXCLUSION",
         })[campo]] && (
           <div className="venta-file-name">
             📎 Soporte existente: {soportesExistentesCorreccion[({
@@ -2038,18 +2046,21 @@ async function prepararCorreccion(venta) {
               validacion_imagen: "VALIDACION",
               habeas_data: "HABEAS_DATA",
               habeas_data_2: "HABEAS_DATA_2",
+          exclusion: "EXCLUSION",
             })[campo]].nombre}
             {soportesExistentesCorreccion[({
               rectificacion_plan: "RECTIFICACION_PLAN",
               validacion_imagen: "VALIDACION",
               habeas_data: "HABEAS_DATA",
               habeas_data_2: "HABEAS_DATA_2",
+          exclusion: "EXCLUSION",
             })[campo]].url && (
               <a href={soportesExistentesCorreccion[({
                 rectificacion_plan: "RECTIFICACION_PLAN",
                 validacion_imagen: "VALIDACION",
                 habeas_data: "HABEAS_DATA",
                 habeas_data_2: "HABEAS_DATA_2",
+          exclusion: "EXCLUSION",
               })[campo]].url} target="_blank" rel="noreferrer"> Ver imagen</a>
             )}
           </div>
@@ -2363,6 +2374,8 @@ async function prepararCorreccion(venta) {
               {inputFile("habeas_data", "HABEAS DATA", true)}
 
               {inputFile("habeas_data_2", "HABEAS DATA 2", false)}
+
+              {inputFile("exclusion", "EXCLUSIÓN", false)}
 
             </div>
 
