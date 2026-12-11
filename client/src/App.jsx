@@ -11,6 +11,7 @@ import Ventas from "./components/Ventas/Ventas";
 import { iniciarLogin } from "./services/api";
 import DashboardComercial from "./components/DashboardComercial/DashboardComercial";
 import VentasCantadas from "./components/VentasCantadas/VentasCantadas";
+import Respaldos from "./components/Respaldos/Respaldos";
 
 
 function App() {
@@ -947,6 +948,14 @@ if (
     setUsuarioChat(null);
   }
 
+  function abrirRespaldos() {
+    // Doble validación en navegación: solo la marca SuperAdmin del perfil habilita el módulo.
+    if (usuario?.esSuperAdmin !== true && usuario?.es_super_admin !== true) return;
+    setSeccion("respaldos");
+    setMiChat(false);
+    setUsuarioChat(null);
+  }
+
   function abrirDashboard() {
     setSeccion("dashboard");
     setMiChat(false);
@@ -1215,6 +1224,7 @@ const vistaApp = (() => {
   abrirConversaciones={abrirConversaciones}
   abrirVentas={abrirVentas}
   abrirVentasCantadas={abrirVentasCantadas}
+  abrirRespaldos={abrirRespaldos}
   abrirDashboard={abrirDashboard}
   abrirAdministracion={abrirAdministracion}
   cerrarSesion={cerrarSesion}
@@ -1280,6 +1290,10 @@ const vistaApp = (() => {
           style={estilos.chat}
         >
           <Ventas usuario={usuario} />
+        </main>
+      ) : seccion === "respaldos" ? (
+        <main className="chat-panel dashboard-main-scroll" style={{...estilos.chat, overflowY:"auto", minHeight:0}}>
+          <Respaldos usuario={usuario} />
         </main>
       ) : seccion === "ventasCantadas" ? (
         <main className="chat-panel dashboard-main-scroll" style={{...estilos.chat, overflowY:"auto", minHeight:0}}>

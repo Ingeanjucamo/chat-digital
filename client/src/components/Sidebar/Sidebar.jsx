@@ -10,6 +10,7 @@ function Sidebar({
   abrirAdministracion,
   abrirVentas,
   abrirVentasCantadas,
+  abrirRespaldos,
   abrirDashboard,
   cerrarSesion,
   estilos,
@@ -185,6 +186,24 @@ function Sidebar({
             style={{...estilos.menuBoton,...(seccion === "ventasCantadas" ? estilos.menuActivo : {})}}
             onClick={abrirVentasCantadas}>
             <span>📣</span><span className={collapsed ? "sidebar-hidden" : ""} style={{flex:1}}>Venta Cantadas</span>
+          </button>
+        )}
+
+        {/* RESPALDOS: visible exclusivamente para SuperAdmin */}
+        {(usuario.esSuperAdmin === true || usuario.es_super_admin === true) && (
+          <button
+            className={`menu-item ${collapsed ? "sidebar-menu-item-collapsed" : ""}`}
+            style={{
+              ...estilos.menuBoton,
+              ...(seccion === "respaldos" ? estilos.menuActivo : {}),
+            }}
+            onClick={abrirRespaldos}
+            title="Respaldos mensuales · Solo SuperAdmin"
+          >
+            <span>🗄️</span>
+            <span className={collapsed ? "sidebar-hidden" : ""} style={{ flex: 1 }}>
+              Respaldos mensuales
+            </span>
           </button>
         )}
 
