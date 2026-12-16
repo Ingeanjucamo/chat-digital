@@ -1572,13 +1572,27 @@ async function prepararCorreccion(venta) {
 
 
 
-      const { data, error: supabaseError } = await query;
+      // Supabase/PostgREST limita cada respuesta (habitualmente a 1.000 filas).
+      // Descargar por bloques evita que el Excel omita ventas de cualquier asesor.
+      const TAMANO_PAGINA_EXPORTACION = 500;
+      let todasLasVentas = [];
+      let desde = 0;
 
-      if (supabaseError) throw supabaseError;
+      while (true) {
+        const { data: pagina, error: errorPagina } = await query
+          .range(desde, desde + TAMANO_PAGINA_EXPORTACION - 1);
 
+        if (errorPagina) throw errorPagina;
+        const registros = pagina || [];
+        todasLasVentas = todasLasVentas.concat(registros);
 
+        if (registros.length < TAMANO_PAGINA_EXPORTACION) break;
+        desde += TAMANO_PAGINA_EXPORTACION;
+      }
 
-      const datosExportar = (data || []).filter((v) => mostrarHistorico || perteneceAlPeriodo(v));
+      const datosExportar = todasLasVentas.filter(
+        (v) => mostrarHistorico || perteneceAlPeriodo(v)
+      );
 
       const filas =
 

@@ -131,6 +131,30 @@ function estadoVentaAprobada(venta) {
   return String(venta?.estado || "").trim().toUpperCase() === "APROBADA";
 }
 
+// Supabase pagina las respuestas; cargar todas las filas evita que el
+// dashboard/Excel se queden cortos cuando hay más de 1.000 ventas.
+async function consultarTodasLasVentas() {
+  const pagina = 1000;
+  const todas = [];
+  let desde = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from("ventas")
+      .select("id,asesor_id,sala,fecha_activacion,fecha_llamada,created_at,producto,estado,origen")
+      .order("created_at", { ascending: true })
+      .range(desde, desde + pagina - 1);
+
+    if (error) return { data: null, error };
+    const filas = data || [];
+    todas.push(...filas);
+    if (filas.length < pagina) break;
+    desde += pagina;
+  }
+
+  return { data: todas, error: null };
+}
+
 // El acumulado para metas excluye las ventas RECHAZADAS; el resto de estados
 // conserva su conteo hasta que la revisión determine lo contrario.
 function contarVentasCargadas(ventas, asesorId, desde, hasta) {
@@ -260,10 +284,7 @@ export default function DashboardComercial({ usuario }) {
             .eq("mes", mes)
             .order("fecha", { ascending: true }),
 
-          supabase
-            .from("ventas")
-            .select("id,asesor_id,sala,fecha_activacion,fecha_llamada,created_at,producto,estado,origen")
-            .order("created_at", { ascending: true }),
+          consultarTodasLasVentas(),
 
           supabase
             .from("ventas_cantadas_diarias")
@@ -890,9 +911,9 @@ export default function DashboardComercial({ usuario }) {
     });
   }, [ventasCantadas, fechaDesde, fechaHasta, salaFiltro, asesorFiltro, anio, mes]);
 
-  // Acumulado mensual: siempre empieza en el primer día del mes y llega
-  // hasta la fecha final seleccionada. Así el filtro por día no reinicia
-  // el acumulado.
+  // Acumulado aprobado por asesor: siempre cubre el mes completo hasta
+  // fechaHasta y NO filtra por sala. La sala es una asignación actual; si el
+  // asesor fue trasladado, conserva las aprobadas que registró en otras salas.
   const estadisticasAsesores = useMemo(() => {
     const finAcumulado = fechaHasta || ultimoDiaMes(anio, mes);
     const inicioMes = primerDiaMes(anio, mes);
@@ -901,19 +922,19 @@ export default function DashboardComercial({ usuario }) {
     ventasCantadas.forEach((venta) => {
       const fecha = normalizarFechaVenta(venta);
       if (!fecha || fecha < inicioMes || fecha > finAcumulado) return;
-      if (salaFiltro !== "TODAS" && venta.sala !== salaFiltro) return;
       if (asesorFiltro !== "TODOS" && Number(venta.asesor_id) !== Number(asesorFiltro)) return;
 
       const id = Number(venta.asesor_id);
+      if (!Number.isFinite(id)) return;
       const actual = mapa.get(id) || { acumulado: 0, porEstado: {} };
-      const estado = String(venta.estado || "PENDIENTE").toUpperCase();
-      if (estado !== "RECHAZADA") actual.acumulado += 1;
+      const estado = String(venta.estado || "PENDIENTE").trim().toUpperCase();
+      if (estado === "APROBADA") actual.acumulado += 1;
       actual.porEstado[estado] = (actual.porEstado[estado] || 0) + 1;
       mapa.set(id, actual);
     });
 
     return mapa;
-  }, [ventasCantadas, ventasPeriodo, fechaHasta, anio, mes, salaFiltro, asesorFiltro]);
+  }, [ventasCantadas, fechaHasta, anio, mes, asesorFiltro]);
 
   // Acumulado mensual hasta la fecha final seleccionada.
   // Se declara antes de resumenPeriodo para evitar accesos a una const
@@ -1116,26 +1137,11 @@ export default function DashboardComercial({ usuario }) {
    */
 
   const descargarExcelRendimiento = () => {
-    // Para el Excel se calcula un acumulado separado: únicamente ventas APROBADAS.
-    // La estadística visible en el dashboard no se modifica.
-    const finAcumuladoExcel = fechaHasta || ultimoDiaMes(anio, mes);
-    const inicioMesExcel = primerDiaMes(anio, mes);
-    const acumuladosAprobadosExcel = new Map();
-
-    ventasCantadas.forEach((venta) => {
-      const fecha = normalizarFechaVenta(venta);
-      const estado = String(venta.estado || "").trim().toUpperCase();
-      if (!fecha || fecha < inicioMesExcel || fecha > finAcumuladoExcel) return;
-      if (estado !== "APROBADA") return;
-      if (salaFiltro !== "TODAS" && venta.sala !== salaFiltro) return;
-      if (asesorFiltro !== "TODOS" && Number(venta.asesor_id) !== Number(asesorFiltro)) return;
-
-      const id = Number(venta.asesor_id);
-      acumuladosAprobadosExcel.set(id, (acumuladosAprobadosExcel.get(id) || 0) + 1);
-    });
-
+    // Usa exactamente el mismo mapa que alimenta la tabla del Dashboard.
+    // Así Excel y pantalla muestran las aprobadas del asesor, sin importar
+    // en qué sala fueron registradas antes de un traslado.
     const filas = asesoresOrdenadosRendimiento.map((a) => {
-      const acumuladoAprobado = acumuladosAprobadosExcel.get(Number(a.asesor_id)) || 0;
+      const acumuladoAprobado = estadisticasAsesores.get(Number(a.asesor_id))?.acumulado || 0;
       const cantadasDia = contarCantadasReportadas(
         reportesCantadasDiarias,
         a.asesor_id,
@@ -1175,7 +1181,7 @@ export default function DashboardComercial({ usuario }) {
     }));
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, hoja, "Rendimiento asesores");
-    const nombreSala = salaFiltro === "TODAS" ? "Todas" : salaFiltro.replace(/\\s+/g, "");
+    const nombreSala = salaFiltro === "TODAS" ? "Todas" : salaFiltro.replace(/\s+/g, "");
     const nombreAsesor = asesorFiltro === "TODOS" ? "Todos" : asesorFiltro;
     XLSX.writeFile(libro, `Dashboard_Comercial_${MESES[mes - 1]}_${anio}_${nombreSala}_${nombreAsesor}.xlsx`);
   };
